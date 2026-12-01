@@ -1,8 +1,13 @@
 import * as THREE from './vendor/three.module.js';
 import {characterView} from './character-direction.js';
+import {createJoystick} from './joystick.js';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#scene');
+const joystick = createJoystick($('#joystick'));
+// The whole page is a game surface: native selection and dragging interrupt input.
+document.addEventListener('selectstart',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
 const TAU = Math.PI * 2;
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
@@ -215,12 +220,12 @@ function canStand(x,z){
 }
 function movement(dt){
  let x=0,z=0;
- const forward=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0);
- const right=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
+ const forward=clamp((keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0)-joystick.state.y,-1,1);
+ const right=clamp((keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joystick.state.x,-1,1);
  if(forward||right){
   x=-Math.sin(orbit.yaw)*forward+Math.cos(orbit.yaw)*right;z=-Math.cos(orbit.yaw)*forward-Math.sin(orbit.yaw)*right;
  }
- const len=Math.hypot(x,z);const desired=len>.01?1.35:0;
+ const len=Math.hypot(x,z);const desired=len>.01?1.35*Math.min(1,len):0;
  player.speed=lerp(player.speed,desired,1-Math.exp(-dt*13));
  if(len>.01){x/=len;z/=len;player.yaw+=wrap(Math.atan2(x,z)-player.yaw)*(1-Math.exp(-dt*14));
   const step=player.speed*dt,nx=player.x+x*step,nz=player.z+z*step;
@@ -228,7 +233,7 @@ function movement(dt){
   if(canStand(nx,player.z))player.x=nx;if(canStand(player.x,nz))player.z=nz;
   const travelled=Math.hypot(player.x-oldX,player.z-oldZ);distanceWalked+=travelled;walkPhase+=travelled/1.05;
   if(travelled<step*.05)player.speed=0;
- }else if(player.speed<.07)player.speed=0;
+ }else player.speed=0;
  walkBlend=lerp(walkBlend,player.speed>0?1:0,1-Math.exp(-dt*10));
  if(distanceWalked>.5&&Math.floor(distanceWalked/.55)>frameNumber){frameNumber=Math.floor(distanceWalked/.55);sound?.step(onPath(player.x,player.z));}
 }
@@ -268,13 +273,13 @@ function animate(time){
 }
 
 function captureMouse(){
- if(!canvas.requestPointerLock)return;
+ if(!canvas.requestPointerLock||matchMedia('(any-pointer:coarse), (max-width:700px)').matches)return;
  try { const result=canvas.requestPointerLock();result?.catch(()=>{}); } catch {}
 }
 function start(){if(!loaded)return;started=true;paused=false;$('#intro').hidden=true;$('#hud').hidden=false;$('#pause-screen').hidden=true;orbit.wantDistance=5.1;orbit.wantPitch=.14;lastInteraction=performance.now();captureMouse();}
 function setPause(value){
  if(!started)return;
- paused=value;keys.clear();$('#pause-screen').hidden=!value;
+ paused=value;keys.clear();joystick.reset();$('#pause-screen').hidden=!value;
  if(value){if(document.pointerLockElement===canvas)document.exitPointerLock();}
  else captureMouse();
 }
@@ -289,7 +294,8 @@ addEventListener('keydown',e=>{
  if(key==='escape'&&started&&document.pointerLockElement!==canvas)setPause(!paused);
 });
 addEventListener('keyup',e=>keys.delete(physicalKeys[e.code]||e.key.toLowerCase()));
-addEventListener('blur',()=>{keys.clear();});
+addEventListener('blur',()=>{keys.clear();joystick.reset();touchLook=null;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();joystick.reset();touchLook=null;}});
 document.addEventListener('pointerlockchange',()=>{
  if(document.pointerLockElement!==canvas&&started&&!paused)setPause(true);
 });
@@ -303,18 +309,16 @@ document.addEventListener('mousemove',e=>{
 let touchLook=null;
 canvas.addEventListener('pointerdown',e=>{
  if(!started||paused)return;
- if(e.pointerType==='touch'){touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
+ if(e.pointerType==='touch'&&!touchLook){touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);}
  else if(document.pointerLockElement!==canvas)captureMouse();
 });
 canvas.addEventListener('pointermove',e=>{
- if(e.pointerType!=='touch'||!touchLook||paused)return;
+ if(e.pointerType!=='touch'||!touchLook||e.pointerId!==touchLook.id||paused)return;
  look(e.clientX-touchLook.x,e.clientY-touchLook.y);touchLook.x=e.clientX;touchLook.y=e.clientY;
 });
-canvas.addEventListener('pointerup',()=>touchLook=null);
-canvas.addEventListener('pointercancel',()=>touchLook=null);
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(e.pointerId===touchLook?.id)touchLook=null;});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(started)orbit.wantDistance=clamp(orbit.wantDistance+e.deltaY*.005,2.8,8.5);},{passive:false});
-for(const btn of document.querySelectorAll('[data-key]')){btn.addEventListener('pointerdown',e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key);});btn.addEventListener('pointerup',()=>keys.delete(btn.dataset.key));btn.addEventListener('pointercancel',()=>keys.delete(btn.dataset.key));}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 
 function createSound(){

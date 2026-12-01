@@ -18,7 +18,7 @@
  <div class="location"><span class="location-line"></span><span id="place">У старой площадки</span></div>
  <div class="controls"><div><kbd>W</kbd><span class="wasd-bottom"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div><span>ходить</span><i></i><span class="mouse-symbol">▯</span><span>вращать камеру</span><i></i><span class="click-hint">Esc — меню</span><button id="help" title="Скрыть подсказки">×</button></div>
  <div class="map-wrap"><div class="map-north">С</div><canvas id="map" width="224" height="224" aria-label="Карта парка"></canvas><span class="map-caption">СЕВЕРНЫЙ ПАРК</span></div>
- <div class="mobile-pad" id="mobile-pad"><button data-key="w">△</button><button data-key="a">◁</button><button data-key="s">▽</button><button data-key="d">▷</button></div>
+ <div class="joystick-wrap"><div id="joystick" role="group" aria-label="Стик для ходьбы: удерживайте и двигайте в нужную сторону"><span class="joystick-guide" aria-hidden="true"></span><span class="joystick-knob" aria-hidden="true"></span></div><span class="joystick-label">ХОДИТЬ</span></div>
 </div>
 <div id="pause-screen" hidden><div class="pause-panel"><div class="eyebrow">ПАУЗА</div><h2>Ночь подождёт.</h2><p>WASD или стрелки — ходить<br>Мышь — осмотреться без зажатия кнопок<br>Колёсико — приблизить камеру<br>Esc — пауза</p><button id="resume">Продолжить прогулку</button><button id="reset" class="secondary">Вернуться к началу</button></div></div>
 <div id="error" hidden><h2>Не удалось открыть парк</h2><p id="error-message"></p><button onclick="location.reload()">Попробовать снова</button></div>
